@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<!--
+  Copyright (c) 2026 Juan Luis Barrancos (GitHub: ChanLixs-Eng). Todos los derechos reservados.
+  Muestra de portafolio. Prohibido copiar, modificar o reutilizar sin autorización escrita del autor.
+  Ver el archivo LICENSE.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Juan Luis Barrancos">
+<title>Agente de reportes de ventas e inventario (demo)</title>
+<style>
+  :root {
+    color-scheme: light;
+    --plano: #f4f5f7; --superficie: #ffffff; --tinta: #191919; --tinta-2: #666666;
+    --borde: rgba(11, 11, 11, .10); --rejilla: #e7e7e7; --eje: #c2c2c2;
+    --marca: #14335c; --marca-suave: #e8eef7; --serie-1: #257de0;
+    --aviso-fondo: #fff6dd; --aviso-tinta: #6b4e00; --error-fondo: #fde2e1; --error-tinta: #8a1c1c;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--plano); color: var(--tinta);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14.5px; line-height: 1.4;
+    display: flex; flex-direction: column;
+  }
+  /* ---------- barra superior ---------- */
+  .barra {
+    background: var(--marca); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 14px;
+    flex-wrap: wrap;
+  }
+  .barra .logo {
+    width: 38px; height: 38px; border-radius: 10px; background: #fff; color: var(--marca);
+    display: grid; place-items: center; font-weight: 700; font-size: 18px; flex: 0 0 auto;
+  }
+  .barra h1 { margin: 0; font-size: 16.5px; font-weight: 600; line-height: 1.2; }
+  .barra .sub { font-size: 12.5px; opacity: .85; }
+  .barra .datos { margin-left: auto; font-size: 12.5px; opacity: .9; text-align: right; }
+  /* ---------- estructura ---------- */
+  main { flex: 1; min-height: 0; display: flex; gap: 16px; padding: 16px 20px 10px; }
+  .chat, .panel {
+    background: var(--superficie); border: 1px solid var(--borde); border-radius: 14px; min-height: 0;
+  }
+  .chat { flex: 0 0 400px; display: flex; flex-direction: column; overflow: hidden; }
+  .panel { flex: 1; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 18px 20px; }
+  /* ---------- chat ---------- */
+  .mensajes { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .burbuja {
+    max-width: 90%; padding: 9px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere;
+    animation: aparece .18s ease-out;
+  }
+  @keyframes aparece { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .burbuja.usuario { align-self: flex-end; background: var(--marca); color: #fff; border-bottom-right-radius: 3px; }
+  .burbuja.agente { align-self: flex-start; background: var(--plano); border: 1px solid var(--borde); border-bottom-left-radius: 3px; }
+  .burbuja.sistema { align-self: center; background: var(--aviso-fondo); color: var(--aviso-tinta); font-size: 12.5px; text-align: center; }
+  .burbuja.error { align-self: center; background: var(--error-fondo); color: var(--error-tinta); font-size: 12.5px; }
+  .burbuja .ver {
+    display: block; margin-top: 8px; border: 1px solid var(--marca); background: #fff; color: var(--marca);
+    border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 12.5px; cursor: pointer; text-align: left;
+  }
+  .burbuja .ver:hover, .burbuja .ver.activo { background: var(--marca-suave); }
+  .escribiendo { align-self: flex-start; padding: 0 16px 8px; display: none; }
+  .escribiendo span {
+    display: inline-block; width: 7px; height: 7px; margin: 0 1.5px; border-radius: 50%; background: #9aa5ad;
+    animation: rebote 1.2s infinite;
+  }
+  .escribiendo span:nth-child(2) { animation-delay: .2s; } .escribiendo span:nth-child(3) { animation-delay: .4s; }
+  @keyframes rebote { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-5px); } }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--borde); }
+  .chips button {
+    border: 1px solid var(--borde); background: #fff; color: var(--marca); border-radius: 999px;
+    padding: 5px 11px; font: inherit; font-size: 12.5px; cursor: pointer;
+  }
+  .chips button:hover { background: var(--marca-suave); border-color: var(--marca); }
+  form { display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--borde); }
+  form input {
+    flex: 1; min-width: 0; border: 1px solid var(--eje); border-radius: 10px; padding: 10px 12px; font: inherit; outline: none;
+  }
+  form input:focus { border-color: var(--serie-1); box-shadow: 0 0 0 3px rgba(37, 125, 224, .15); }
+  .boton {
+    border: none; background: var(--marca); color: #fff; border-radius: 10px; padding: 0 16px; font: inherit;
+    font-weight: 600; cursor: pointer;
+  }
+  .boton:disabled { opacity: .5; cursor: default; }
+  .boton.secundario { background: #fff; color: var(--marca); border: 1px solid var(--marca); padding: 7px 12px; font-weight: 500; font-size: 13px; }
+  .boton.secundario:hover { background: var(--marca-suave); }
+  /* ---------- panel del reporte ---------- */
+  .vacio { color: var(--tinta-2); max-width: 560px; margin: 8vh auto 0; text-align: center; }
+  .vacio h2 { color: var(--tinta); font-size: 18px; margin: 0 0 8px; }
+  .vacio .principio {
+    margin-top: 18px; text-align: left; background: var(--marca-suave); border-radius: 12px; padding: 14px 16px; color: var(--tinta);
+  }
+  .reporte h2 { margin: 0; font-size: 19px; }
+  .reporte .contexto { color: var(--tinta-2); margin-top: 2px; }
+  .reporte .llamada {
+    margin-top: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--tinta-2);
+    background: var(--plano); border-radius: 8px; padding: 6px 10px; overflow-wrap: anywhere;
+  }
+  .aviso { margin-top: 10px; background: var(--aviso-fondo); color: var(--aviso-tinta); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+  .totales { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 14px; }
+  .total { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; }
+  .total .rotulo { color: var(--tinta-2); font-size: 12px; }
+  .total .valor { font-size: 18px; font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+  .tarjeta { border: 1px solid var(--borde); border-radius: 12px; margin-top: 14px; padding: 14px 16px; }
+  .tarjeta .cabecera { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .tarjeta h3 { margin: 0; font-size: 14px; font-weight: 600; }
+  .tarjeta .nota { color: var(--tinta-2); font-size: 12px; margin-top: 6px; }
+  .grafico { position: relative; }
+  .grafico svg { display: block; max-width: 100%; height: auto; font-family: inherit; }
+  .grafico .fila-fondo { fill: transparent; }
+  .grafico g.fila:hover .fila-fondo { fill: #f1f5fb; }
+  .grafico .etiqueta { fill: var(--tinta-2); font-size: 12.5px; }
+  .grafico .valor { fill: var(--tinta); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .globo {
+    position: absolute; pointer-events: none; background: var(--tinta); color: #fff; border-radius: 8px;
+    padding: 6px 10px; font-size: 12.5px; max-width: 280px; display: none; z-index: 2;
+  }
+  .globo b { display: block; font-weight: 600; }
+  .tabla-caja { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { padding: 7px 10px; border-bottom: 1px solid var(--rejilla); text-align: left; white-space: nowrap; }
+  th { color: var(--tinta-2); font-weight: 600; font-size: 12.5px; border-bottom-color: var(--eje); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.texto-largo { white-space: normal; min-width: 180px; }
+  tbody tr:hover { background: #f7f9fc; }
+  /* ---------- firma ---------- */
+  .firma { padding: 0 20px 12px; color: var(--tinta-2); font-size: 12px; text-align: center; }
+  .firma b { color: var(--tinta); font-weight: 600; }
+  .firma a { color: var(--marca); text-decoration: none; }
+  @media (max-width: 900px) {
+    html, body { height: auto; }
+    main { flex-direction: column; padding: 10px 10px 8px; }
+    .chat { flex: none; height: 78vh; }
+    .panel { padding: 14px 12px; }
+    .tarjeta { padding: 12px; }
+    .barra .datos { margin-left: 0; text-align: left; width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header class="barra">
+  <div class="logo">Σ</div>
+  <div>
+    <h1 id="empresa">Agente de reportes de ventas e inventario</h1>
+    <div class="sub" id="modo">Conectando…</div>
+  </div>
+  <div class="datos" id="datos"></div>
+</header>
+
+<main>
+  <section class="chat" aria-label="Conversación con el agente">
+    <div class="mensajes" id="mensajes">
+      <div class="burbuja sistema">Pregunta como lo haría un gerente: ventas, productos, sucursales, vendedores, stock o margen.</div>
+    </div>
+    <div class="escribiendo" id="escribiendo"><span></span><span></span><span></span></div>
+
+    <div class="chips">
+      <button type="button" data-msg="¿Cuánto vendimos en noviembre por sucursal?">Noviembre por sucursal</button>
+      <button type="button" data-msg="Top 5 productos del último trimestre">Top 5 del trimestre</button>
+      <button type="button" data-msg="Compara octubre con noviembre">Octubre vs. noviembre</button>
+      <button type="button" data-msg="¿Qué productos están por debajo del stock mínimo?">Bajo stock mínimo</button>
+      <button type="button" data-msg="¿Quién fue el mejor vendedor de 2026?">Mejor vendedor</button>
+      <button type="button" data-msg="Margen de los productos de la categoría Bebidas">Margen de Bebidas</button>
+      <button type="button" data-msg="Rotación de inventario de Abarrotes">Rotación</button>
+      <button type="button" data-msg="Ventas por mes de 2026">Ventas por mes</button>
+    </div>
+
+    <form id="form" autocomplete="off">
+      <input id="entrada" placeholder="Escribe tu pregunta" maxlength="2000" aria-label="Pregunta">
+      <button type="submit" class="boton" id="enviar">Enviar</button>
+      <button type="button" class="boton secundario" id="nueva" title="Borra la conversación y empieza de nuevo">Nueva</button>
+    </form>
+  </section>
+
+  <section class="panel" id="panel" aria-label="Reporte">
+    <div class="vacio" id="vacio">
+      <h2>Aquí aparecerán la tabla y el gráfico</h2>
+      <div>Cada respuesta del agente trae su reporte: cifras exactas, un gráfico de barras y la tabla para descargar en CSV.</div>
+      <div class="principio">
+        <b>Cómo se garantiza la exactitud.</b> El modelo de lenguaje no hace cuentas: solo elige qué reporte pedir y
+        redacta la respuesta. Las sumas, promedios, porcentajes y comparaciones las calcula el código con aritmética
+        decimal exacta sobre los datos del ERP.
+      </div>
+    </div>
+    <div class="reporte" id="reporte" hidden></div>
+  </section>
+</main>
+
+<footer class="firma">
+  Desarrollado por <b>Juan Luis Barrancos</b> · © 2026 · Todos los derechos reservados ·
+  <a href="https://github.com/ChanLixs-Eng" target="_blank" rel="noopener">github.com/ChanLixs-Eng</a>
+</footer>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const sesion = "web-" + Math.random().toString(36).slice(2, 10);
+  const mensajes = $("mensajes"), entrada = $("entrada"), enviar = $("enviar"), escribiendo = $("escribiendo");
+  const MAX_BARRAS = 12;
+  let reporteActual = null;   // el reporte que se ve en el panel (y el que descarga el CSV)
+  let eventoActual = null;
+  let botonActivo = null;
+  const NOMBRE_FILTRO = { categoria: "Categoría", sucursal: "Sucursal", producto: "Producto" };
+
+  /* ---------- formato de cifras (solo texto: no se recalcula nada en el navegador) ---------- */
+  const miles = (entero) => entero.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  function numero(valor, decimales) {
+    let s = String(valor);
+    const negativo = s.startsWith("-");
+    if (negativo) s = s.slice(1);
+    let [entero, decimal = ""] = s.split(".");
+    if (decimales !== undefined) decimal = (decimal + "0".repeat(decimales)).slice(0, decimales);
+    return (negativo ? "-" : "") + miles(entero) + (decimal ? "," + decimal : "");
+  }
+  function formato(valor, tipo) {
+    if (valor === null || valor === undefined) return "—";
+    if (tipo === "moneda") return "Bs " + numero(valor, 2);
+    if (tipo === "porcentaje") return numero(valor, 2) + " %";
+    if (tipo === "decimal") return numero(valor);
+    if (tipo === "entero") return numero(valor, 0);
+    return String(valor);
+  }
+  const esNumerico = (tipo) => tipo !== "texto";
+
+  function crear(etiqueta, clase, texto) {
+    const el = document.createElement(etiqueta);
+    if (clase) el.className = clase;
+    if (texto !== undefined) el.textContent = texto;
+    return el;
+  }
+  const svg = (etiqueta, atributos = {}) => {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", etiqueta);
+    for (const [k, v] of Object.entries(atributos)) el.setAttribute(k, v);
+    return el;
+  };
+
+  /* ---------- chat ---------- */
+  function burbuja(texto, clase) {
+    const d = crear("div", "burbuja " + clase, texto);
+    mensajes.appendChild(d);
+    mensajes.scrollTop = mensajes.scrollHeight;
+    return d;
+  }
+
+  async function enviarMensaje(texto) {
+    texto = texto.trim();
+    if (!texto || enviar.disabled) return;
+    burbuja(texto, "usuario");
+    entrada.value = "";
+    enviar.disabled = true;
+    escribiendo.style.display = "block";
+    mensajes.scrollTop = mensajes.scrollHeight;
+    try {
+      const r = await fetch("/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sesion, mensaje: texto }),
+      });
+      const datos = await r.json();
+      escribiendo.style.display = "none";
+      if (!datos.ok) { burbuja("⚠ " + datos.error, "error"); return; }
+      const b = burbuja(datos.respuesta || "", "agente");
+      let ultimo = null;
+      for (const ev of datos.eventos || []) {
+        if (ev.tipo !== "reporte") continue;
+        const boton = crear("button", "ver", "📊 Ver tabla y gráfico: " + ev.resultado.titulo);
+        boton.type = "button";
+        boton.addEventListener("click", () => mostrarReporte(ev, boton));
+        b.appendChild(boton);
+        ultimo = [ev, boton];
+      }
+      if (ultimo) mostrarReporte(...ultimo);
+      mensajes.scrollTop = mensajes.scrollHeight;
+    } catch (e) {
+      escribiendo.style.display = "none";
+      burbuja("⚠ No se pudo contactar al servidor del agente.", "error");
+    } finally {
+      enviar.disabled = false;
+      entrada.focus();
+    }
+  }
+
+  /* ---------- panel del reporte ---------- */
+  function textoContexto(r) {
+    const partes = [];
+    if (r.periodo && r.periodo.etiqueta) partes.push("Período: " + r.periodo.etiqueta);
+    if (r.periodo && r.periodo.a) partes.push("A: " + r.periodo.a.etiqueta + " · B: " + r.periodo.b.etiqueta);
+    for (const [k, v] of Object.entries(r.filtros || {})) partes.push((NOMBRE_FILTRO[k] || k) + ": " + v);
+    if (!r.periodo) partes.push("Existencias actuales");
+    return partes.join(" · ");
+  }
+
+  function mostrarReporte(ev, boton, conservarPosicion) {
+    const r = ev.resultado;
+    reporteActual = r;
+    eventoActual = ev;
+    if (botonActivo) botonActivo.classList.remove("activo");
+    botonActivo = boton || null;
+    if (botonActivo) botonActivo.classList.add("activo");
+
+    const caja = $("reporte");
+    caja.replaceChildren();
+    caja.appendChild(crear("h2", "", r.titulo));
+    caja.appendChild(crear("div", "contexto", textoContexto(r)));
+    const parametros = Object.entries(ev.entrada).map(([k, v]) => k + "=" + JSON.stringify(v)).join(", ");
+    caja.appendChild(crear("div", "llamada", "Reporte calculado por el código: " + ev.herramienta + "(" + parametros + ")"));
+    for (const aviso of r.avisos || []) caja.appendChild(crear("div", "aviso", "⚠ Aviso: " + aviso));
+
+    const totales = crear("div", "totales");
+    for (const campo of r.campos_totales) {
+      const t = crear("div", "total");
+      t.appendChild(crear("div", "rotulo", campo.titulo));
+      t.appendChild(crear("div", "valor", formato(r.totales[campo.clave], campo.tipo)));
+      totales.appendChild(t);
+    }
+    caja.appendChild(totales);
+
+    $("vacio").hidden = true;
+    caja.hidden = false;
+    const grafico = dibujarGrafico(r, caja.clientWidth - 34);  // 34 = relleno y borde de la tarjeta
+    if (grafico) caja.appendChild(grafico);
+    caja.appendChild(dibujarTabla(r));
+    if (!conservarPosicion) $("panel").scrollTop = 0;
+  }
+
+  // Al cambiar el tamaño de la ventana se vuelve a dibujar el reporte visible con el ancho nuevo.
+  let esperaRedibujo = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(esperaRedibujo);
+    esperaRedibujo = setTimeout(() => { if (eventoActual) mostrarReporte(eventoActual, botonActivo, true); }, 150);
+  });
+
+  function dibujarGrafico(r, anchoDisponible) {
+    const g = r.grafico;
+    if (!g) return null;
+    const columna = r.columnas.find((c) => c.clave === g.valor);
+    const tipo = columna ? columna.tipo : "entero";
+    let datos = r.filas
+      .filter((f) => f[g.valor] !== null && f[g.valor] !== undefined)
+      .map((f) => ({ etiqueta: String(f[g.etiqueta]), valor: Number(f[g.valor]), texto: formato(f[g.valor], tipo) }));
+    if (!datos.length) return null;
+    const total = datos.length;
+    datos = datos.slice(0, MAX_BARRAS);
+
+    // Geometría: barras desde una sola línea base y el valor en la punta. El gráfico se dibuja al ancho
+    // real del panel (el texto no se achica). En pantallas anchas la etiqueta va a la izquierda de la
+    // barra; en pantallas angostas va encima, para que la barra conserve su espacio.
+    const ANCHO = Math.max(140, Math.floor(anchoDisponible)), APILADO = ANCHO < 460;
+    const IZQ = APILADO ? 0 : Math.round(Math.min(236, ANCHO * 0.36)), DER = APILADO ? 100 : 118;
+    const FILA = APILADO ? 46 : 30, BARRA = 18, ARRIBA = 6;
+    const LETRAS = Math.max(8, Math.floor((APILADO ? ANCHO : IZQ - 14) / 6.7));
+    const largoMax = Math.max(10, ANCHO - IZQ - DER);
+    const maximo = Math.max(...datos.map((d) => d.valor), 0);
+    const alto = ARRIBA * 2 + FILA * datos.length;
+
+    const tarjeta = crear("div", "tarjeta");
+    const cabecera = crear("div", "cabecera");
+    cabecera.appendChild(crear("h3", "", g.titulo));
+    tarjeta.appendChild(cabecera);
+    const caja = crear("div", "grafico");
+    const globo = crear("div", "globo");
+    const lienzo = svg("svg", { viewBox: `0 0 ${ANCHO} ${alto}`, width: ANCHO, height: alto, role: "img", "aria-label": g.titulo });
+
+    datos.forEach((d, i) => {
+      const y = ARRIBA + i * FILA;
+      const largo = maximo > 0 ? Math.max(0, d.valor) / maximo * largoMax : 0;
+      const fila = svg("g", { class: "fila" });
+      fila.appendChild(svg("rect", { class: "fila-fondo", x: 0, y, width: ANCHO, height: FILA }));
+      const corta = d.etiqueta.length > LETRAS ? d.etiqueta.slice(0, LETRAS - 1) + "…" : d.etiqueta;
+      const etiqueta = APILADO
+        ? svg("text", { class: "etiqueta", x: 0, y: y + 11, "dominant-baseline": "central" })
+        : svg("text", { class: "etiqueta", x: IZQ - 10, y: y + FILA / 2, "text-anchor": "end", "dominant-baseline": "central" });
+      etiqueta.textContent = corta;
+      fila.appendChild(etiqueta);
+      const y0 = APILADO ? y + 22 : y + (FILA - BARRA) / 2;   // borde superior de la barra
+      if (largo > 0) {
+        const radio = Math.min(4, largo / 2), x1 = IZQ + largo;
+        // Extremo del dato redondeado; recto en la línea base.
+        fila.appendChild(svg("path", {
+          fill: "var(--serie-1)",
+          d: `M${IZQ},${y0} H${x1 - radio} Q${x1},${y0} ${x1},${y0 + radio} V${y0 + BARRA - radio} Q${x1},${y0 + BARRA} ${x1 - radio},${y0 + BARRA} H${IZQ} Z`,
+        }));
+      }
+      const valor = svg("text", { class: "valor", x: IZQ + largo + 8, y: y0 + BARRA / 2, "dominant-baseline": "central" });
+      valor.textContent = d.texto;
+      fila.appendChild(valor);
+      const titulo = svg("title");
+      titulo.textContent = d.etiqueta + ": " + d.texto;
+      fila.appendChild(titulo);
+      fila.addEventListener("mousemove", (e) => {
+        const marco = caja.getBoundingClientRect();
+        globo.replaceChildren(crear("b", "", d.etiqueta), document.createTextNode(d.texto));
+        globo.style.display = "block";
+        globo.style.left = Math.min(e.clientX - marco.left + 14, marco.width - globo.offsetWidth - 4) + "px";
+        globo.style.top = (e.clientY - marco.top + 14) + "px";
+      });
+      fila.addEventListener("mouseleave", () => { globo.style.display = "none"; });
+      lienzo.appendChild(fila);
+    });
+    if (!APILADO) {
+      lienzo.appendChild(svg("line", { x1: IZQ, x2: IZQ, y1: ARRIBA, y2: alto - ARRIBA, stroke: "var(--eje)", "stroke-width": 1 }));
+    }
+
+    caja.appendChild(lienzo);
+    caja.appendChild(globo);
+    tarjeta.appendChild(caja);
+    if (total > MAX_BARRAS) {
+      tarjeta.appendChild(crear("div", "nota", `El gráfico muestra las primeras ${MAX_BARRAS} filas de ${total}; la tabla las trae todas.`));
+    }
+    return tarjeta;
+  }
+
+  function dibujarTabla(r) {
+    const tarjeta = crear("div", "tarjeta");
+    const cabecera = crear("div", "cabecera");
+    cabecera.appendChild(crear("h3", "", "Tabla (" + r.filas.length + (r.filas.length === 1 ? " fila)" : " filas)")));
+    const boton = crear("button", "boton secundario", "Descargar CSV");
+    boton.type = "button";
+    boton.addEventListener("click", descargarCSV);
+    cabecera.appendChild(boton);
+    tarjeta.appendChild(cabecera);
+
+    const caja = crear("div", "tabla-caja");
+    const tabla = crear("table");
+    const thead = crear("thead"), tr = crear("tr");
+    for (const c of r.columnas) tr.appendChild(crear("th", esNumerico(c.tipo) ? "num" : "", c.titulo));
+    thead.appendChild(tr);
+    tabla.appendChild(thead);
+    const tbody = crear("tbody");
+    for (const fila of r.filas) {
+      const f = crear("tr");
+      for (const c of r.columnas) {
+        const clase = esNumerico(c.tipo) ? "num" : (c.clave === "producto" ? "texto-largo" : "");
+        f.appendChild(crear("td", clase, formato(fila[c.clave], c.tipo)));
+      }
+      tbody.appendChild(f);
+    }
+    if (!r.filas.length) {
+      const f = crear("tr"), celda = crear("td", "", "Sin filas para este reporte.");
+      celda.colSpan = r.columnas.length;
+      f.appendChild(celda);
+      tbody.appendChild(f);
+    }
+    tabla.appendChild(tbody);
+    caja.appendChild(tabla);
+    tarjeta.appendChild(caja);
+    return tarjeta;
+  }
+
+  /* ---------- CSV de la última tabla (punto y coma y coma decimal, como espera Excel en español) ---------- */
+  function descargarCSV() {
+    const r = reporteActual;
+    if (!r) return;
+    const celda = (valor, tipo) => {
+      if (valor === null || valor === undefined) return "";
+      let s = String(valor);
+      if (tipo === "moneda" || tipo === "porcentaje" || tipo === "decimal") s = s.replace(".", ",");
+      return /[";\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const lineas = [r.columnas.map((c) => celda(c.titulo, "texto")).join(";")];
+    for (const fila of r.filas) lineas.push(r.columnas.map((c) => celda(fila[c.clave], c.tipo)).join(";"));
+    const periodo = r.periodo && r.periodo.desde ? "_" + r.periodo.desde + "_" + r.periodo.hasta : "";
+    const blob = new Blob(["\ufeff" + lineas.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+    const enlace = document.createElement("a");
+    enlace.href = URL.createObjectURL(blob);
+    enlace.download = r.reporte + periodo + ".csv";
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+  }
+
+  /* ---------- estado ---------- */
+  async function cargarEstado() {
+    try {
+      const e = await (await fetch("/api/estado")).json();
+      $("empresa").textContent = "Agente de reportes · " + e.empresa;
+      $("modo").textContent = e.modo === "simulado"
+        ? "Modo simulado: respuestas por reglas, cifras calculadas por los mismos reportes"
+        : "Motor: Claude (" + e.modo + ")";
+      $("datos").textContent = "Datos ficticios · " + e.datos.etiqueta + " · " + numero(e.datos.lineas_de_venta, 0)
+        + " líneas de venta · " + e.datos.productos + " productos · " + e.datos.sucursales.length + " sucursales";
+    } catch (err) { $("modo").textContent = "El servidor no responde."; }
+  }
+
+  $("form").addEventListener("submit", (e) => { e.preventDefault(); enviarMensaje(entrada.value); });
+  document.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => enviarMensaje(b.dataset.msg)));
+  $("nueva").addEventListener("click", async () => {
+    try {
+      await fetch("/api/reiniciar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sesion }) });
+    } catch (e) { /* si el servidor no responde, igual se limpia la pantalla */ }
+    mensajes.replaceChildren();
+    burbuja("Nueva conversación iniciada.", "sistema");
+    reporteActual = null; eventoActual = null; botonActivo = null;
+    $("reporte").hidden = true;
+    $("vacio").hidden = false;
+    entrada.focus();
+  });
+  cargarEstado();
+  entrada.focus();
+</script>
+</body>
+</html>
