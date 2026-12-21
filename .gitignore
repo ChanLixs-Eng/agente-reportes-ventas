@@ -1,0 +1,9 @@
+# Datos que genera el agente al correr (registro de las preguntas reales)
+registro_consultas.csv
+
+# Credenciales
+.env
+
+# Python
+__pycache__/
+*.pyc
